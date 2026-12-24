@@ -1,0 +1,49 @@
+{
+  "name": "@local/dsh-cot-steer",
+  "version": "0.7.2",
+  "private": true,
+  "description": "Inject a user reminder at the model's thinking checkpoint or after a tool result, with an optional 30-second or 1-minute pause at the next checkpoint.",
+  "license": "MIT",
+  "author": "kelaien (https://github.com/cn-kelaien)",
+  "homepage": "https://github.com/cn-kelaien/dp-cot-steer#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cn-kelaien/dp-cot-steer.git"
+  },
+  "bugs": {
+    "url": "https://github.com/cn-kelaien/dp-cot-steer/issues"
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.3"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg"
+  ],
+  "scripts": {
+    "check": "node scripts/check.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": false,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  }
+}

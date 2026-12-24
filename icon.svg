@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="在思维链中对话">
+  <rect x="6" y="10" width="40" height="30" rx="10" fill="none" stroke="#4f8cff" stroke-width="3"/>
+  <path d="M14 18h24M14 26h14" stroke="#4f8cff" stroke-width="3" stroke-linecap="round"/>
+  <path d="M18 48c10-10 22-10 32-2" fill="none" stroke="#4f8cff" stroke-width="3" stroke-linecap="round"/>
+  <path d="M46 38l10 6-9 4 2-7z" fill="#4f8cff"/>
+</svg>

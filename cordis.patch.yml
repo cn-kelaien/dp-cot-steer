@@ -1,0 +1,10 @@
+- insert:
+    - id: cot-steer
+      name: '@local/dsh-cot-steer'
+      config:
+        enabled: true
+        defaultEnabled: true
+        commandName: cot-steer
+        steerCommand: steer
+        steerTag: user_steer
+        checkpointTool: cot_checkpoint

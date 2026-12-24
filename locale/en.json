@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "CoT steer",
+    "description": "Inject a user reminder at the model's thinking checkpoint or after a tool result, with an optional 30-second or 1-minute pause at the next checkpoint.",
+    "detail": "docs/DETAIL.md"
+  }
+}
