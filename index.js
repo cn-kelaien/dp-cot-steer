@@ -1,9 +1,10 @@
 /**
- * cot-steer：在模型思考检查点或工具结果后插入用户提醒，让它带着新方向继续推理。
+ * cot-steer：由后台自动触发检查点，同时保留可手动调用的 cot_checkpoint 工具。
  *
- * - 模型在思考段结束、调用工具前/给出最终回答前调用 cot_checkpoint；
+ * - 每次模型请求前，pre-step 钩子在后台检查 pending 提醒；有提醒才注入；
  * - 任意工具执行结束后，post-execute 钩子自动把 pending 提醒附在结果后；
- * - 提醒以工具结果后的用户消息进入模型上下文。
+ * - 轮次结束兜底继续保留；
+ * - cot_checkpoint 工具仍向模型展示，保留原有参数、等待与返回行为，供按需手动调用。
  */
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
@@ -12,6 +13,8 @@ import path from 'node:path'
 
 const DEFAULT_STEER_TAG = 'user_steer'
 const GLOBAL_CONFIG_FILE = path.join(os.homedir(), '.dsh', 'cot-steer.json')
+const SECTION_NAME = 'cot-steer:protocol'
+const STEER_SOURCE_KIND = 'cot-steer'
 
 function readGlobalEnabled() {
   try {
@@ -59,13 +62,11 @@ type 有两种：redirect 表示修正思考方向，优先级更高；supplemen
 function protocolFor(toolName) {
   return `${PROTOCOL}
 
-## 思考边界检查
+## 后台自动检查
 
-每完成一段思考、准备调用工具或给出最终回答前，必须调用 \`${toolName}\` 检查是否有用户提醒。只要这一批还包含其他工具调用，就必须把其他工具和 \`${toolName}\` 放在同一批中同时调用；它不会替代、取消或推迟你原本要调用的工具，也不要用检查工具代替原工具。普通工具执行结束后自动附加的提醒只是插件的兜底机制，不能替代这里对 \`${toolName}\` 的调用。没有提醒时它返回空结果，照常继续原任务，不要向用户提及这次检查；有提醒时按上面的协议处理，然后回到原任务继续。
+本会话启用了后台自动检查：宿主会在每次模型请求开始前检查是否有用户提醒；有提醒时会把真实提醒作为用户消息注入下一次请求。你不需要为了检查提醒而主动调用 \`${toolName}\`，不要每步调用它，也不要模拟检查工具调用。没有收到提醒时按原任务继续，不要向用户提及后台检查。
 
-### 工作摘要
-
-每次调用 \`${toolName}\` 时还必须填写 \`note\`，向用户展示当前工作摘要。具体写作要求见该工具的 \`note\` 参数说明，必须严格遵守；摘要面向用户，不是隐藏思维链。`
+\`${toolName}\` 仍保留在工具列表中，只有确实需要手动调用时（例如用户明确要求你立即检查一次）才使用；它的参数、等待和返回行为保持原样。`
 }
 
 function steerType(text) {
@@ -113,6 +114,18 @@ function timesout(seconds, signal, cancelSignal) {
   })
 }
 
+function deepFreeze(value) {
+  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value)
+    for (const child of Object.values(value)) deepFreeze(child)
+  }
+  return value
+}
+
+function cloneValue(value) {
+  return typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value))
+}
+
 export const name = 'cot-steer'
 export const inject = ['commands', 'systemPrompt', 'tools', 'agents']
 
@@ -153,13 +166,13 @@ export function apply(ctx, config = {}) {
   }
 
   function pendingUserMessage(items) {
-    const images = items.flatMap(item => Array.isArray(item.images) ? item.images : [])
-    return {
+    const images = items.flatMap(item => Array.isArray(item.images) ? item.images.map(cloneValue) : [])
+    return deepFreeze({
       id: randomUUID(),
       role: 'user',
       content: [{ type: 'text', text: reminderText(items) }, ...images],
-      source: { kind: 'cot-steer', form: 'notice', summary: '任务中途的用户提醒' },
-    }
+      source: { kind: STEER_SOURCE_KIND, form: 'notice', summary: '任务中途的用户提醒' },
+    })
   }
 
   function sessionOf(agent) {
@@ -261,7 +274,7 @@ export function apply(ctx, config = {}) {
       }
       try {
         entry.section = target.systemPrompt.section({
-          name: 'cot-steer-protocol',
+          name: SECTION_NAME,
           order: 880,
           text: protocolText,
         })
@@ -311,6 +324,46 @@ export function apply(ctx, config = {}) {
     autoEnable(agent)
   }
 
+  // 后台自动检查点：每次模型请求开始前（在所有下游 pre-step 决策确定后）检查
+  // 待投递提醒。有提醒才注入；空结果不产生模型可见的工具调用或消息。
+  // 如果用户安排了等待，就先在宿主侧等待 30/60 秒；等待被取消时提醒保留。
+  ctx.on('agent/pre-step', async (payload, next) => {
+    const decision = await next()
+    if (decision === undefined || decision.kind !== 'enter') return decision
+    if (payload.signal?.aborted === true) return decision
+    const entry = sessions.get(String(payload.agent.id))
+    if (entry === undefined || !globalEnabled || entry.enabled !== true) return decision
+    if (typeof entry.pendingWait === 'number' && entry.pendingWait > 0) {
+      const waitedSeconds = entry.pendingWait
+      entry.pendingWait = undefined
+      const controller = new AbortController()
+      entry.waitCancels.add(controller)
+      let reason
+      try {
+        reason = await timesout(waitedSeconds, payload.signal, controller.signal)
+      } finally {
+        entry.waitCancels.delete(controller)
+      }
+      if (reason !== 'elapsed' || payload.signal?.aborted === true) return decision
+      if (sessions.get(String(payload.agent.id)) !== entry || !globalEnabled || entry.enabled !== true) return decision
+    }
+    if (entry.pending.length === 0) return decision
+    const items = entry.pending.splice(0)
+    let message
+    try {
+      message = pendingUserMessage(items)
+    } catch (error) {
+      entry.pending.unshift(...items)
+      console.error('[cot-steer] pre-step build reminder failed:', error)
+      return decision
+    }
+    const messages = Array.isArray(decision.messages) ? [...decision.messages] : []
+    const contextIndex = messages.findIndex(item => item?.source?.kind === 'runtime-context')
+    if (contextIndex >= 0) messages.splice(contextIndex, 0, message)
+    else messages.push(message)
+    return { ...decision, messages }
+  })
+
   // 任意工具执行结束后，把排队中的用户提醒作为附加上下文带到下一次模型请求。
   ctx.on('tools/post-execute', async (exec, result, next) => {
     const decision = await next()
@@ -330,10 +383,10 @@ export function apply(ctx, config = {}) {
     }
   })
 
-  // 思考边界工具：模型在思考段结束/给最终回答前调用；可与其它工具同批调用。
+  // 保留完整的 cot_checkpoint 工具：正常检查由后台完成，模型仍可按需手动调用。
   ctx.tools.register({
     name: checkpointTool,
-    description: '检查用户是否在当前任务中途留下了提醒。每完成一段思考、准备调用工具或给出最终回答前必须调用一次；只要这一批还包含其他工具调用，就必须和它们在同一批中同时调用本工具。它不会替代、取消或推迟你原本要调用的工具。如果用户选择了「让模型等待」，本工具会在返回前等待 30 秒或 1 分钟，并在工具结果里显示「等待 30 秒已送达」或「等待 60 秒已送达」的提示；这是用户要求的暂停，等待期间同批其它工具照常执行，等本工具返回后继续原任务。普通工具执行结束后自动附加的提醒只是兜底，不能替代本工具。没有提醒时返回空结果，继续原任务，不要向用户提及这次检查；有提醒时按 <user_steer> 处理，处理完后回到原任务继续。每次调用时还必须填写 note 参数，向用户展示当前工作摘要；具体要求见 note 参数说明。',
+    description: '检查用户是否在当前任务中途留下了提醒。正常检查已由后台在每次模型请求开始前自动完成，模型无需为了检查提醒而主动调用本工具，也不要每步调用它；只有在确有手动需要时（例如用户明确要求立即检查或使用等待功能）才调用。本工具保留全部功能：可与其它工具同批调用，不会替代、取消或推迟其它工具；如果用户选择了「让模型等待」，本工具会在返回前等待 30 秒或 1 分钟，并在工具结果里显示「等待 30 秒已送达」或「等待 60 秒已送达」；等待期间同批其它工具照常执行。没有提醒时返回空结果，继续原任务，不要向用户提及这次检查；有提醒时按 <user_steer> 处理，处理完后回到原任务继续。手动调用时仍须按参数说明填写 note。',
     parameters: {
       type: 'object',
       properties: {
@@ -407,7 +460,7 @@ export function apply(ctx, config = {}) {
 
   ctx.commands.register({
     name: commandName,
-    description: '开启或关闭当前会话的在思维链中对话模式、安排下一次思考检查点的等待，或切换全局开关',
+    description: '开启或关闭当前会话的“在思维链中对话”模式、安排下一次自动检查点的等待，或切换全局开关',
     input: { hint: 'on | off | status | wait 30|60 | global on | global off | global status' },
     handler: (invocation) => {
       const sid = String(invocation.agent.id)
@@ -428,7 +481,7 @@ export function apply(ctx, config = {}) {
           return { kind: 'error', text: `当前会话未开启在思维链中对话，请先发送 /${commandName} on` }
         }
         entry.pendingWait = seconds
-        return { kind: 'success', text: `已安排：将在下一次思考检查点等待 ${seconds} 秒。` }
+        return { kind: 'success', text: `已安排：后台将在下一次自动检查点等待 ${seconds} 秒。` }
       }
       if (action === 'global on' || action === 'global off') {
         const next = action === 'global on'
@@ -467,7 +520,7 @@ export function apply(ctx, config = {}) {
   if (steerCommand !== commandName) {
     ctx.commands.register({
       name: steerCommand,
-      description: '为当前任务排队一条用户提醒；可带 redirect（修正方向，优先级高）或 supplement（补充内容），可附图片。提醒会在下一个思考检查点、工具结果或轮次结束兜底时注入。',
+      description: '为当前任务排队一条用户提醒；可带 redirect（修正方向，优先级高）或 supplement（补充内容），可附图片。提醒会在下一个模型步骤前由后台自动注入（或经工具结果后注入、轮次结束兜底）。',
       input: { hint: 'redirect|supplement <提醒内容>，可附图片，例如：redirect 等等，方向错了', attachments: true },
       handler: (invocation) => {
         const raw = String(invocation.rawInput ?? '').trim()
@@ -491,7 +544,7 @@ export function apply(ctx, config = {}) {
         }
         entry.pending.push({ text, type, images })
         const imageNote = images.length > 0 ? `，含 ${images.length} 张图片` : ''
-        return { kind: 'success', text: `已排队（${type}${imageNote}），将在下一个思考检查点、工具结果或轮次结束兜底时注入。` }
+        return { kind: 'success', text: `已排队（${type}${imageNote}），将在下一个模型步骤前由后台自动注入（或经工具结果后注入、轮次结束兜底）。` }
       },
     })
   } else {

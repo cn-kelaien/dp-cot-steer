@@ -1,8 +1,8 @@
 {
   "name": "@local/dsh-cot-steer",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "private": true,
-  "description": "Inject a user reminder at the model's thinking checkpoint or after a tool result, with an optional 30-second or 1-minute pause at the next checkpoint.",
+  "description": "Checks for mid-task user reminders before each model request and injects them into the current conversation, while keeping the cot_checkpoint tool available for manual use and offering an optional 30-second or 1-minute wait at the next automatic checkpoint.",
   "license": "MIT",
   "author": "kelaien (https://github.com/cn-kelaien)",
   "homepage": "https://github.com/cn-kelaien/dp-cot-steer#readme",

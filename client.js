@@ -401,7 +401,7 @@ window.__ModuleLoader__.load({
           }, '移除'),
         )),
         h('div', { style: styles.hint },
-          '图片会作为提醒附件，在下一个思考检查点、工具结果后或轮次结束兜底时注入。',
+          '图片会作为提醒附件，在下一个模型步骤前由后台自动注入（或经工具结果后注入、轮次结束兜底）。',
         ),
         h('div', { style: styles.row },
           h('span', { style: styles.hint }, '转化预览'),
@@ -462,8 +462,8 @@ window.__ModuleLoader__.load({
                 waitDisabled && styles.iconButtonDisabled,
               ),
               disabled: waitDisabled,
-              title: '让模型等待：在下一次思考检查点等待 30 秒或 1 分钟',
-              'aria-label': '让模型等待：选择下一次思考检查点等待 30 秒或 1 分钟',
+              title: '让后台等待：在下一次自动检查点等待 30 秒或 1 分钟',
+              'aria-label': '让后台等待：选择下一次自动检查点等待 30 秒或 1 分钟',
               'aria-haspopup': 'menu',
               'aria-expanded': menuVisible ? 'true' : 'false',
               onClick: () => setWaitMenuOpen(open => !open),
@@ -475,7 +475,7 @@ window.__ModuleLoader__.load({
             ), h('span', { style: styles.iconLabel }, '让模型等待')),
             menuVisible ? h('div', {
               role: 'menu',
-              'aria-label': '下一次思考检查点的等待时长',
+              'aria-label': '下一次自动检查点的等待时长',
               style: styles.pauseMenu,
             },
               [30, 60].map(seconds => {
@@ -527,7 +527,7 @@ window.__ModuleLoader__.load({
                 id: 'cot-steer',
                 order: 40,
                 title: () => '在思维链中对话',
-                description: () => '在思考检查点、工具结果后或轮次结束兜底时注入提醒，并可在下一次检查点等待 30 秒或 1 分钟',
+                description: () => '在每次模型请求前由后台自动检查并注入中途提醒；保留 cot_checkpoint 工具供按需手动调用，可安排下一次自动检查点等待 30 秒或 1 分钟',
               }],
             });
           } catch (error) {
