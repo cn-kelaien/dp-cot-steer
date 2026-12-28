@@ -1,6 +1,6 @@
 # cot-steer 实现与行为说明
 
-本文说明 `@local/dsh-cot-steer` 0.8.0 的架构、状态、投递路径、系统提示词、等待窗口和已知边界。面向使用者的快速说明见仓库根目录的 [README.md](../README.md)。
+本文说明 `@local/dsh-cot-steer` 0.8.1 的架构、状态、投递路径、系统提示词、等待窗口和已知边界。面向使用者的快速说明见仓库根目录的 [README.md](../README.md)。
 
 ## 1. 目标与设计
 
@@ -85,7 +85,7 @@ Host 入口导出 `name = 'cot-steer'`，声明注入 `['commands', 'systemPromp
 
 ### 4.4 手动 `cot_checkpoint` 工具（保留）
 
-`index.js` 仍然调用 `ctx.tools.register` 注册工具（名称可配置，默认 `cot_checkpoint`），并通过 `when: context => globalEnabled && entry.enabled === true` 只在启用会话中向模型展示。工具描述明确说明：
+`index.js` 仍然调用 `ctx.tools.register` 注册工具（名称可配置，默认 `cot_checkpoint`）。DSH 0.4 的 `tools.register` 不再接收 `{ when }` 第二参数，因此插件只在全局注册一次，并在未启用该功能的 Agent 作用域调用 `agent.ctx.tools.restrict({ deny: [checkpointTool] })`；会话开启、全局恢复或 Agent 创建时重新同步，开启后释放该 deny 限制。工具描述明确说明：
 
 - 常规检查已由宿主在每个模型请求前自动完成，模型无需每步调用，也不要模拟检查调用；
 - 工具保留完整功能，可与其它工具同批调用，不替代、取消或推迟其它工具；
@@ -212,7 +212,7 @@ Host 入口导出 `name = 'cot-steer'`，声明注入 `['commands', 'systemPromp
 
 ## 9. 兼容性、安装与自检
 
-- 需要 DSH 版本满足 `package.json` 中的 `engines.dsh`（`^0.3.0-rc.3`）；依赖的扩展点包括 `agent/pre-step`、`agent/turn-stopping`、`tools/post-execute`、按 Agent 作用域的 `systemPrompt.section` 与 `tools.register(…, { when })`。
+- 需要 DSH 版本满足 `package.json` 中的 `engines.dsh`（`^0.4.0-rc.1`；已在 `0.4.0-rc.1` 上验证）；依赖的扩展点包括 `agent/pre-step`、`agent/turn-stopping`、`tools/post-execute`、按 Agent 作用域的 `systemPrompt.section`、`tools.register`，以及 0.4 起按 Agent 作用域生效的 `tools.restrict(…, { deny })`。
 - 安装方式：在 DSH 插件管理中使用仓库地址 `github:cn-kelaien/dp-cot-steer` 或克隆本仓库后在插件管理中选择本目录；无需构建步骤。
 - `node scripts/check.mjs` 检查包元数据、入口导出、JSON/本地化文件、bundle 配置与源码语法。仓库 CI 在推送和拉取请求时执行相同检查。
 - 修改源码时保持 `index.js`、`client.js` 的模块 id、`package.json` 的包名和 `cordis.patch.yml` 的 `name` 一致；修改命令名时同步更新面板与文档，修改工具名时同步检查系统提示与验证脚本。

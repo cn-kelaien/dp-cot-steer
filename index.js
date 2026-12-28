@@ -148,7 +148,7 @@ export function apply(ctx, config = {}) {
   const protocolText = protocolFor(checkpointTool)
   let globalEnabled = readGlobalEnabled()
 
-  /** @type {Map<string, { agent: object, enabled: boolean, pending: { text: string, type: 'redirect' | 'supplement', images?: unknown[] }[], pendingWait?: number, waitCancels: Set<AbortController>, section?: () => void }>} */
+  /** @type {Map<string, { agent: object, enabled: boolean, pending: { text: string, type: 'redirect' | 'supplement', images?: unknown[] }[], pendingWait?: number, waitCancels: Set<AbortController>, section?: () => void, toolRestriction?: () => void }>} */
   const sessions = new Map()
 
   function itemReminderBody(item) {
@@ -181,6 +181,7 @@ export function apply(ctx, config = {}) {
     if (entry === undefined) {
       entry = { agent, enabled: false, pending: [], waitCancels: new Set() }
       sessions.set(sid, entry)
+      syncToolRestriction(entry)
     }
     return entry
   }
@@ -200,6 +201,7 @@ export function apply(ctx, config = {}) {
     const entry = sessionOf(agent)
     entry.agent = agent
     autoEnable(agent)
+    syncToolRestriction(entry)
   })
 
   // 轮次即将结束：如果模型没有调用 checkpoint、也没有工具结果承接，就通过
@@ -235,6 +237,7 @@ export function apply(ctx, config = {}) {
     if (entry === undefined) return
     entry.pending.length = 0
     unregisterSection(entry)
+    unregisterToolRestriction(entry)
     cancelPendingWait(entry)
   })
 
@@ -242,6 +245,7 @@ export function apply(ctx, config = {}) {
   ctx.effect(() => () => {
     for (const entry of sessions.values()) {
       unregisterSection(entry)
+      unregisterToolRestriction(entry)
       cancelPendingWait(entry)
       entry.pending.length = 0
     }
@@ -261,6 +265,33 @@ export function apply(ctx, config = {}) {
     if (entry.section !== undefined) {
       try { entry.section() } catch (error) { console.error('[cot-steer] dispose section failed:', error) }
       entry.section = undefined
+    }
+  }
+
+  function unregisterToolRestriction(entry) {
+    if (entry.toolRestriction !== undefined) {
+      try { entry.toolRestriction() } catch (error) { console.error('[cot-steer] release tool restriction failed:', error) }
+      entry.toolRestriction = undefined
+    }
+  }
+
+  // DSH 0.4 起 tools.register 不再接受按 when 条件隐藏的第二个参数。
+  // 工具只注册一次，再在启用该功能的 agent 上解除对继承工具的 deny 限制。
+  function syncToolRestriction(entry) {
+    if (globalEnabled && entry.enabled) {
+      unregisterToolRestriction(entry)
+      return
+    }
+    if (entry.toolRestriction !== undefined) return
+    const target = entry.agent?.ctx
+    if (target === undefined || target.tools === undefined || typeof target.tools.restrict !== 'function') {
+      console.error('[cot-steer] tool visibility sync failed: session has no scoped tools.restrict')
+      return
+    }
+    try {
+      entry.toolRestriction = target.tools.restrict({ deny: [checkpointTool] })
+    } catch (error) {
+      console.error('[cot-steer] restrict checkpoint tool failed:', error)
     }
   }
 
@@ -290,6 +321,7 @@ export function apply(ctx, config = {}) {
     const entry = sessions.get(sid)
     if (entry === undefined) return false
     entry.enabled = true
+    syncToolRestriction(entry)
     if (!globalEnabled) return true
     syncSection(entry)
     return entry.section !== undefined
@@ -302,6 +334,7 @@ export function apply(ctx, config = {}) {
     entry.pending.length = 0
     cancelPendingWait(entry)
     unregisterSection(entry)
+    syncToolRestriction(entry)
     return true
   }
 
@@ -313,7 +346,10 @@ export function apply(ctx, config = {}) {
         cancelPendingWait(entry)
       }
     }
-    for (const entry of sessions.values()) syncSection(entry)
+    for (const entry of sessions.values()) {
+      syncSection(entry)
+      syncToolRestriction(entry)
+    }
     return writeGlobalEnabled(globalEnabled)
   }
 
@@ -322,6 +358,7 @@ export function apply(ctx, config = {}) {
     const entry = sessionOf(agent)
     entry.agent = agent
     autoEnable(agent)
+    syncToolRestriction(entry)
   }
 
   // 后台自动检查点：每次模型请求开始前（在所有下游 pre-step 决策确定后）检查
@@ -450,11 +487,6 @@ export function apply(ctx, config = {}) {
         console.error('[cot-steer] checkpoint deferContext failed:', error)
       }
       return { hasPending: true, reminder: `${waitedNote}${reminderText(items)}` }
-    },
-  }, {
-    when: (context) => {
-      const entry = sessions.get(String(context.agent.id))
-      return globalEnabled && entry !== undefined && entry.enabled === true
     },
   })
 
