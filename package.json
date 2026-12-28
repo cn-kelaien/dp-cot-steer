@@ -1,7 +1,6 @@
 {
-  "name": "@local/dsh-cot-steer",
+  "name": "@cn-kelaien/dsh-cot-steer",
   "version": "0.8.1",
-  "private": true,
   "description": "Checks for mid-task user reminders before each model request and injects them into the current conversation, while keeping the cot_checkpoint tool available for manual use and offering an optional 30-second or 1-minute wait at the next automatic checkpoint.",
   "license": "MIT",
   "author": "kelaien (https://github.com/cn-kelaien)",
@@ -45,5 +44,9 @@
         "@deepseek-ai/dsh-client-ui-conversation"
       ]
     }
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
   }
 }

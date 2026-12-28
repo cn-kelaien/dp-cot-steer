@@ -1,6 +1,6 @@
 - insert:
     - id: cot-steer
-      name: '@local/dsh-cot-steer'
+      name: '@cn-kelaien/dsh-cot-steer'
       config:
         enabled: true
         defaultEnabled: true

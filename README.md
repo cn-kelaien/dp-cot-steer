@@ -49,7 +49,8 @@
 ## 安装与更新
 
 - 插件是 DSH 原生 bundle，无需构建：在 DSH 的插件管理中添加仓库地址 `https://github.com/cn-kelaien/dp-cot-steer`（或 Git 安装规格 `github:cn-kelaien/dp-cot-steer`），也可以克隆仓库后在插件管理中选择本目录安装。
-- 包名为 `@local/dsh-cot-steer`，所需 DSH 版本见 `package.json` 的 `engines.dsh`（`^0.4.0-rc.1`；在 DSH `0.4.0-rc.1` 上完成兼容性验证）。
+- 也可以从 npm 安装：在 DSH 插件管理中添加 npm 包名 `@cn-kelaien/dsh-cot-steer`，或在 DSH profile 目录执行 `pnpm add @cn-kelaien/dsh-cot-steer`（npm 页面：<https://www.npmjs.com/package/@cn-kelaien/dsh-cot-steer>）。
+- 包名为 `@cn-kelaien/dsh-cot-steer`，所需 DSH 版本见 `package.json` 的 `engines.dsh`（`^0.4.0-rc.1`；在 DSH `0.4.0-rc.1` 上完成兼容性验证）。
 - 更新时通过插件管理从同一来源重新安装即可；本地测试数据与配置文件不会被本插件写入。
 
 ## 兼容性与边界
@@ -68,6 +69,8 @@ node scripts/check.mjs
 ```
 
 该脚本检查包元数据、入口导出、JSON、本地化文件、bundle 配置与源码语法。仓库的 GitHub Actions 工作流也会在推送和拉取请求时执行同样的检查。
+
+发布由 `.github/workflows/publish.yml` 完成：推送 `v*` 标签（如 `v0.8.1`）时，工作流会校验标签与 `package.json` 的 `version` 一致、运行自检，然后执行 `npm publish --access public`。首次使用前需在 GitHub 仓库的 Settings → Secrets and variables → Actions 中添加 `NPM_TOKEN`（npm 访问令牌，需具备本包的发布权限）。
 
 ## 包内文件
 

@@ -1,6 +1,6 @@
 # cot-steer 实现与行为说明
 
-本文说明 `@local/dsh-cot-steer` 0.8.1 的架构、状态、投递路径、系统提示词、等待窗口和已知边界。面向使用者的快速说明见仓库根目录的 [README.md](../README.md)。
+本文说明 `@cn-kelaien/dsh-cot-steer` 0.8.1 的架构、状态、投递路径、系统提示词、等待窗口和已知边界。面向使用者的快速说明见仓库根目录的 [README.md](../README.md)。
 
 ## 1. 目标与设计
 
@@ -23,14 +23,14 @@
 |---|---|
 | `index.js` | Host 端插件：协议文本、会话状态、自动检查、工具注册、命令与等待 |
 | `client.js` | 浏览器端右侧栏面板：输入提醒、选择 redirect/supplement、图片附件、预览、开关与等待菜单 |
-| `cordis.patch.yml` | DSH bundle 插入行，默认 id 为 `cot-steer`，包名为 `@local/dsh-cot-steer` |
+| `cordis.patch.yml` | DSH bundle 插入行，默认 id 为 `cot-steer`，包名为 `@cn-kelaien/dsh-cot-steer` |
 | `locale/zh.json`、`locale/en.json` | 插件标题、描述与详情入口 |
 | `scripts/check.mjs` | 无第三方依赖的静态自检 |
 | `docs/DETAIL.md` | 本说明 |
 | `icon.svg` | 插件图标 |
 | `LICENSE` | MIT 许可 |
 
-Host 入口导出 `name = 'cot-steer'`，声明注入 `['commands', 'systemPrompt', 'tools', 'agents']`。浏览器入口通过 `@local/dsh-cot-steer` 模块 id 注册侧栏页签和面板。
+Host 入口导出 `name = 'cot-steer'`，声明注入 `['commands', 'systemPrompt', 'tools', 'agents']`。浏览器入口通过 `@cn-kelaien/dsh-cot-steer` 模块 id 注册侧栏页签和面板。
 
 ## 3. 会话状态
 
@@ -183,7 +183,7 @@ Host 入口导出 `name = 'cot-steer'`，声明注入 `['commands', 'systemPromp
 ```yaml
 - insert:
     - id: cot-steer
-      name: '@local/dsh-cot-steer'
+      name: '@cn-kelaien/dsh-cot-steer'
       config:
         enabled: true
         defaultEnabled: true

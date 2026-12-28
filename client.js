@@ -3,7 +3,7 @@
  * 输入原文 → 预览转化结果 → 调用 Host 命令注入思维链。
  */
 window.__ModuleLoader__.load({
-  id: '@local/dsh-cot-steer',
+  id: '@cn-kelaien/dsh-cot-steer',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
@@ -520,7 +520,7 @@ window.__ModuleLoader__.load({
         if (ctx.sidebarRightTabs) {
           try {
             ctx.sidebarRightTabs.register({
-              id: '@local/dsh-cot-steer',
+              id: '@cn-kelaien/dsh-cot-steer',
               kind: 'cot-steer',
               title: () => '在思维链中对话',
               guide: [{
@@ -537,7 +537,7 @@ window.__ModuleLoader__.load({
 
         ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
           name: 'sidebar.right.pane.tab',
-          key: '@local/dsh-cot-steer',
+          key: '@cn-kelaien/dsh-cot-steer',
         }, PanelWithRunner));
       },
     };
